@@ -1,0 +1,18 @@
+# Build outputs
+/build/
+/*.nso
+/*.elf
+/*.map
+
+# Keep dist artifacts tracked
+/dist/*
+!/dist/.gitkeep
+!/dist/nx2-caps-hid-probe.nso
+!/dist/sdcard/
+!/dist/sdcard/**
+
+__pycache__/
+
+# Local logs and SD card data
+*.log
+*.pyc
