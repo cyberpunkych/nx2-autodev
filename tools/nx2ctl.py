@@ -192,12 +192,18 @@ class DirectUSB:
             if not n:
                 raise RuntimeError("USB write transferred no data.")
             off += n
+        # The plugin reads 4096 bytes at a time. A transfer that ends on a full
+        # 512-byte USB packet needs an empty packet to end it.
+        if len(data) % 512 == 0 and len(data) % 4096:
+            rc, _, _ = self.transfer(self.ep_out, b"", 0, 5000)
+            if rc:
+                raise self.error("write", rc)
 
-    def read_more(self, deadline):
+    def read_more(self, deadline, limit=4096):
         remaining = int((deadline - time.monotonic()) * 1000)
         if remaining <= 0:
             raise RuntimeError("Timed out waiting for USB response. The command was not resent.")
-        rc, data, _ = self.transfer(self.ep_in, None, 4096, remaining)
+        rc, data, _ = self.transfer(self.ep_in, None, min(4096, limit), remaining)
         if data:
             self.buffer.extend(data)
         if rc and not data:
@@ -235,7 +241,9 @@ class DirectUSB:
                                    "Invalid video size." if video else "Invalid screenshot size.")
             while len(self.buffer) < size:
                 # Allow large videos to transfer as long as data keeps arriving.
-                self.read_more(max(deadline, time.monotonic() + 30) if video else deadline)
+                # Read no more than is left: the plugin sends no empty packet to end the data.
+                self.read_more(max(deadline, time.monotonic() + 30) if video else deadline,
+                               size - len(self.buffer))
             image = bytes(self.buffer[:size])
             del self.buffer[:size]
         return reply, image

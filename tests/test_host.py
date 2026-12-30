@@ -62,7 +62,7 @@ class PluginTest(unittest.TestCase):
         self.usb = nx2ctl.DirectUSB.__new__(nx2ctl.DirectUSB)
         self.usb.buffer = bytearray()
         self.usb.write = lambda data: self.sock.sendto(data, str(self.root / "usb.sock"))
-        self.usb.read_more = lambda deadline: self.usb.buffer.extend(self.sock.recv(4096))
+        self.usb.read_more = lambda deadline, limit=4096: self.usb.buffer.extend(self.sock.recv(4096))
 
     def tearDown(self):
         self.sock.close()

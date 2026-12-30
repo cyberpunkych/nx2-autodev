@@ -146,5 +146,45 @@ class FastTransferTest(unittest.TestCase):
         self.assertFalse(any(b" fs-upload " in c for c in commands))
 
 
+class PacketBoundaryTest(unittest.TestCase):
+    """USB transfers that end on a full 512-byte packet short of 4096 bytes."""
+
+    def setUp(self):
+        self.usb = nx2ctl.DirectUSB.__new__(nx2ctl.DirectUSB)
+        self.usb.buffer = bytearray()
+        self.usb.ep_in, self.usb.ep_out = 0x81, 0x01
+
+    def test_write_ends_with_empty_packet(self):
+        sent = []
+
+        def transfer(endpoint, data, length, timeout):
+            sent.append(length)
+            return 0, b"", length
+
+        self.usb.transfer = transfer
+        for size, expected in ((512, [512, 0]), (4608, [4608, 0]), (513, [513]), (1088, [1088]),
+                               (4096, [4096]), (65536, [65536]), (0, [])):
+            sent.clear()
+            self.usb.write(b"x" * size)
+            self.assertEqual(sent, expected, size)
+
+    def test_read_asks_only_for_remaining_data(self):
+        content = bytes(range(256)) * 18  # 4608 bytes
+        queue = []
+
+        def transfer(endpoint, data, length, timeout):
+            if data is not None:
+                ident = data.split(b" ", 1)[0]
+                queue.extend([ident + b" OK data 4608 4608\n", content[:4096], content[4096:]])
+                return 0, b"", length
+            chunk = queue.pop(0)
+            if len(chunk) < length and len(chunk) % 512 == 0:
+                self.fail("the read would wait for the timeout")
+            return 0, chunk, len(chunk)
+
+        self.usb.transfer = transfer
+        self.assertEqual(self.usb.request("fs-read 0 65536 x"), ("OK data 4608 4608", content))
+
+
 if __name__ == "__main__":
     unittest.main()
